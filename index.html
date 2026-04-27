@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>Nairobi Nightlife Ops | Club & Concert Management</title>
+    <!-- Tailwind CSS + Font Awesome + Google Fonts -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
+    <!-- Chart.js & QRCode.js & html5-qrcode -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    <style>
+        * { font-family: 'Inter', sans-serif; }
+        body { background: #f8fafc; }
+        .sidebar-item.active {
+            background: linear-gradient(135deg, #8b5cf6, #7c3aed);
+            color: white;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        .card-hover:hover {
+            transform: translateY(-2px);
+            transition: all 0.2s ease;
+            box-shadow: 0 12px 20px -12px rgba(0,0,0,0.15);
+        }
+        .scan-card {
+            background: rgba(255,255,255,0.9);
+            backdrop-filter: blur(4px);
+        }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #e2e8f0; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb { background: #a78bfa; border-radius: 10px; }
+        .qr-container canvas, .qr-container img { border-radius: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+    </style>
+</head>
+<body class="antialiased">
+
+<div class="flex h-screen overflow-hidden">
+    <!-- SIDEBAR -->
+    <aside class="w-72 bg-white shadow-xl z-10 flex-shrink-0 border-r border-gray-200 flex flex-col">
+        <div class="p-6 border-b border-gray-100">
+            <div class="flex items-center space-x-3">
+                <i class="fas fa-music text-3xl text-purple-600"></i>
+                <span class="font-bold text-xl tracking-tight text-gray-800">NBO<span class="text-purple-600">Nightlife</span></span>
+            </div>
+            <p class="text-xs text-gray-500 mt-2">Club & Concert Ops • Kenya</p>
+        </div>
+        <nav class="flex-1 px-4 py-6 space-y-1.5 overflow-y-auto">
+            <div data-nav="events" class="sidebar-item flex items-center space-x-3 px-4 py-3 rounded-xl cursor-pointer transition-all text-gray-700 hover:bg-purple-50">
+                <i class="fas fa-calendar-alt w-5"></i><span>📅 Event Management</span>
+            </div>
+            <div data-nav="tickets" class="sidebar-item flex items-center space-x-3 px-4 py-3 rounded-xl cursor-pointer transition-all text-gray-700 hover:bg-purple-50">
+                <i class="fas fa-ticket-alt w-5"></i><span>🎟️ Ticket Sales (QR)</span>
+            </div>
+            <div data-nav="scan" class="sidebar-item flex items-center space-x-3 px-4 py-3 rounded-xl cursor-pointer transition-all text-gray-700 hover:bg-purple-50">
+                <i class="fas fa-qrcode w-5"></i><span>📷 Entry Scanner</span>
+            </div>
+            <div data-nav="analytics" class="sidebar-item flex items-center space-x-3 px-4 py-3 rounded-xl cursor-pointer transition-all text-gray-700 hover:bg-purple-50">
+                <i class="fas fa-chart-line w-5"></i><span>📊 Revenue Analytics</span>
+            </div>
+            <div data-nav="vip" class="sidebar-item flex items-center space-x-3 px-4 py-3 rounded-xl cursor-pointer transition-all text-gray-700 hover:bg-purple-50">
+                <i class="fas fa-crown w-5"></i><span>🍾 VIP Tables Booking</span>
+            </div>
+            <div data-nav="promoter" class="sidebar-item flex items-center space-x-3 px-4 py-3 rounded-xl cursor-pointer transition-all text-gray-700 hover:bg-purple-50">
+                <i class="fas fa-chalkboard-user w-5"></i><span>📣 Promoter Dashboard</span>
+            </div>
+            <div data-nav="attendance" class="sidebar-item flex items-center space-x-3 px-4 py-3 rounded-xl cursor-pointer transition-all text-gray-700 hover:bg-purple-50">
+                <i class="fas fa-users-viewfinder w-5"></i><span>👥 Live Attendance</span>
+            </div>
+        </nav>
+        <div class="p-4 border-t border-gray-100 text-xs text-gray-400 text-center">Powered by KEL • real-time ops</div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="flex-1 overflow-y-auto bg-gray-50 p-6 md:p-8">
+        <div id="dynamicContent" class="max-w-7xl mx-auto">
+            <!-- dynamic views will be injected here -->
+            <div class="animate-pulse flex space-x-4 justify-center items-center h-64"><div class="text-purple-500"><i class="fas fa-spinner fa-pulse text-3xl"></i><p>Loading smart dashboard...</p></div></div>
+        </div>
+    </main>
+</div>
+
+<script>
+    // ------------------------------- DATA MODELS (LocalStorage seed) -------------------------------
+    let appData = {
+        events: [],
+        tickets: [],        // { id, eventId, ticketCode, type, isUsed, buyerName, price }
+        promoters: [],
+        vipBookings: [],    // { id, eventId, tableId, customerName, price, date }
+        tablesInventory: [  // static VIP tables for any event
+            { id: "vip1", name: "Platinum Booth (8 pax)", price: 25000, capacity: 8 },
+            { id: "vip2", name: "Gold Lounge (6 pax)", price: 15000, capacity: 6 },
+            { id: "vip3", name: "Silver Table (4 pax)", price: 8000, capacity: 4 },
+            { id: "vip4", name: "DJ Deck Side (10 pax)", price: 40000, capacity: 10 }
+        ]
+    };
+
+    // Seed initial data if empty
+    function seedInitialData() {
+        if (localStorage.getItem('nightlife_ops')) {
+            const stored = JSON.parse(localStorage.getItem('nightlife_ops'));
+            if (stored.events && stored.events.length) appData = stored;
+            else generateMock();
+        } else {
+            generateMock();
+        }
+        function generateMock() {
+            const promotersDemo = [
+                { id: "p1", name: "DJ Joe Mfalme", commissionRate: 0.12, totalSales: 0 },
+                { id: "p2", name: "Mama Promoter Wanjiku", commissionRate: 0.15, totalSales: 0 },
+                { id: "p3", name: "Club Quiver Talent", commissionRate: 0.10, totalSales: 0 }
+            ];
+            const eventsDemo = [
+                { id: "e1", name: "Nairobi Bass Festival", date: "2026-05-20T20:00", venue: "Uhuru Gardens", ticketPrice: 1500, totalTickets: 200, promoterId: "p1", description: "Massive EDM & Amapiano" },
+                { id: "e2", name: "Afro Nation Kickoff", date: "2026-06-05T19:00", venue: "KICC Grounds", ticketPrice: 2500, totalTickets: 350, promoterId: "p2", description: "Burna, Otile, Sauti Sol" },
+                { id: "e3", name: "VIP Rooftop Saturdays", date: "2026-04-30T21:00", venue: "The Alchemist", ticketPrice: 5000, totalTickets: 80, promoterId: "p3", description: "Exclusive bottle service" }
+            ];
+            const ticketsDemo = [];
+            // generate random sold tickets
+            eventsDemo.forEach(ev => {
+                let sold = Math.floor(Math.random() * (ev.totalTickets * 0.6)) + 20;
+                for (let i=0; i<sold; i++) {
+                    ticketsDemo.push({
+                        id: crypto.randomUUID ? crypto.randomUUID() : 'tid'+Date.now()+i+Math.random(),
+                        eventId: ev.id,
+                        ticketCode: `TKT${ev.id.substring(1)}${Math.floor(1000+Math.random()*9000)}`,
+                        type: Math.random() > 0.8 ? "VIP" : "Regular",
+                        isUsed: i % 5 === 0 ? true : false,   // some already scanned
+                        buyerName: `Guest ${i+1}`,
+                        price: ev.ticketPrice,
+                        purchaseDate: new Date().toISOString()
+                    });
+                }
+            });
+            const vipBookingDemo = [
+                { id: "vb1", eventId: "e1", tableId: "vip1", customerName: "Otile Brown", price: 25000, date: "2026-05-18" },
+                { id: "vb2", eventId: "e3", tableId: "vip2", customerName: "Wamlambez Group", price: 15000, date: "2026-04-28" }
+            ];
+            appData.events = eventsDemo;
+            appData.tickets = ticketsDemo;
+            appData.promoters = promotersDemo;
+            appData.vipBookings = vipBookingDemo;
+            saveToLocal();
+        }
+    }
+    function saveToLocal() { localStorage.setItem('nightlife_ops', JSON.stringify(appData)); }
+    function refreshPromoterSales() {
+        appData.promoters.forEach(p => {
+            let total = 0;
+            appData.events.filter(ev => ev.promoterId === p.id).forEach(ev => {
+                const soldTickets = appData.tickets.filter(t => t.eventId === ev.id);
+                total += soldTickets.reduce((sum, t) => sum + t.price, 0);
+            });
+            p.totalSales = total;
+        });
+        saveToLocal();
+    }
+
+    // Helper: get total tickets sold + revenue per event
+    function getEventStats(eventId) {
+        const event = appData.events.find(e => e.id === eventId);
+        const eventTickets = appData.tickets.filter(t => t.eventId === eventId);
+        const soldCount = eventTickets.length;
+        const revenue = eventTickets.reduce((sum, t) => sum + t.price, 0);
+        const checkedIn = eventTickets.filter(t => t.isUsed === true).length;
+        return { soldCount, revenue, checkedIn, totalCapacity: event?.totalTickets || 0 };
+    }
+
+    // Generate QR code div with ticket ID
+    function renderQRCode(elementId, ticketData) { 
+        document.getElementById(elementId).innerHTML = "";
+        new QRCode(document.getElementById(elementId), {
+            text: JSON.stringify({ type: "TICKET_SCAN", ticketId: ticketData.id, eventId: ticketData.eventId, code: ticketData.ticketCode }),
+            width: 130,
+            height: 130,
+            colorDark: "#4c1d95",
+            colorLight: "#ffffff",
+            correctLevel: QRCode.CorrectLevel.H
+        });
+    }
+
+    // ============================ VIEW RENDERERS ============================
+    let currentChart = null;
+
+    // 1. Events creation & list
+    function renderEventsView() {
+        let html = `<div class="space-y-6"><div class="bg-white rounded-2xl shadow-sm p-6"><h2 class="text-2xl font-bold flex items-center"><i class="fas fa-plus-circle text-purple-600 mr-3"></i>Create New Event</h2>
+        <div class="grid md:grid-cols-3 gap-4 mt-4"><input type="text" id="evName" placeholder="Event name" class="border rounded-xl p-2"><input type="datetime-local" id="evDate" class="border rounded-xl p-2"><input type="text" id="evVenue" placeholder="Venue (Club Quiver, Kiza...)" class="border rounded-xl p-2">
+        <input type="number" id="evPrice" placeholder="Ticket Price (KES)" class="border rounded-xl p-2"><input type="number" id="evCapacity" placeholder="Total tickets" class="border rounded-xl p-2"><select id="evPromoter" class="border rounded-xl p-2"><option value="">Select Promoter</option>${appData.promoters.map(p=>`<option value="${p.id}">${p.name}</option>`).join('')}</select>
+        <textarea id="evDesc" placeholder="Description" class="border rounded-xl p-2 col-span-2"></textarea><button id="createEventBtn" class="bg-purple-700 hover:bg-purple-800 text-white font-bold py-2 rounded-xl transition">➕ Create Event</button></div></div>
+        <div class="bg-white rounded-2xl shadow-sm p-6"><h2 class="text-xl font-bold mb-4"><i class="fas fa-calendar-check mr-2"></i>All Events</h2><div class="grid md:grid-cols-2 lg:grid-cols-3 gap-4">`;
+        appData.events.forEach(ev => {
+            const promoter = appData.promoters.find(p=>p.id===ev.promoterId);
+            const stats = getEventStats(ev.id);
+            html += `<div class="border rounded-xl p-4 hover:shadow-md transition"><div class="font-bold text-lg">${ev.name}</div><div class="text-sm text-gray-500"><i class="far fa-calendar"></i> ${new Date(ev.date).toLocaleString()} • ${ev.venue}</div><div class="text-sm text-purple-700 font-semibold">KES ${ev.ticketPrice} per ticket</div><div class="flex justify-between mt-2 text-sm"><span>🎟️ Sold: ${stats.soldCount}/${ev.totalTickets}</span><span>💰 Revenue: KES ${stats.revenue.toLocaleString()}</span></div><div class="text-xs text-green-600">Promoter: ${promoter?.name || 'None'}</div><button onclick="window.deleteEvent('${ev.id}')" class="text-red-500 text-xs mt-2"><i class="fas fa-trash-alt"></i> Delete</button></div>`;
+        });
+        html += `</div></div></div>`;
+        document.getElementById('dynamicContent').innerHTML = html;
+        document.getElementById('createEventBtn')?.addEventListener('click', () => {
+            const name = document.getElementById('evName').value, date = document.getElementById('evDate').value, venue = document.getElementById('evVenue').value, price = parseInt(document.getElementById('evPrice').value), cap = parseInt(document.getElementById('evCapacity').value), promoterId = document.getElementById('evPromoter').value, desc = document.getElementById('evDesc').value;
+            if (!name || !date || !venue || isNaN(price) || isNaN(cap)) { alert("Fill all required fields"); return; }
+            const newEvent = { id: 'e'+Date.now(), name, date, venue, ticketPrice: price, totalTickets: cap, promoterId, description: desc };
+            appData.events.push(newEvent);
+            saveToLocal();
+            renderEventsView();
+        });
+    }
+    window.deleteEvent = (id) => { if(confirm("Delete event and all tickets?")) { appData.events = appData.events.filter(e=>e.id!==id); appData.tickets = appData.tickets.filter(t=>t.eventId!==id); appData.vipBookings = appData.vipBookings.filter(v=>v.eventId!==id); saveToLocal(); renderEventsView(); } };
+
+    // 2. Ticket sales with QR codes generation
+    function renderTicketSales() {
+        let html = `<div class="bg-white rounded-2xl shadow-sm p-6"><h2 class="text-2xl font-bold"><i class="fas fa-ticket-alt text-purple-600 mr-2"></i>Buy Tickets & Generate QR Codes</h2><div class="mt-4"><label>Select Event</label><select id="sellEventSelect" class="border p-2 rounded w-full">${appData.events.map(ev=>`<option value="${ev.id}">${ev.name} - KES ${ev.ticketPrice}</option>`).join('')}</select>
+        <div class="grid grid-cols-2 gap-3 mt-3"><input type="number" id="ticketQty" placeholder="Quantity" class="border p-2 rounded"><input type="text" id="buyerName" placeholder="Buyer Name" class="border p-2 rounded"><button id="purchaseBtn" class="bg-green-600 text-white rounded-xl py-2">💳 Purchase & Generate QR</button></div></div><div id="qrResultsArea" class="mt-6 grid grid-cols-2 md:grid-cols-4 gap-4"></div></div>
+        <div class="bg-gray-100 p-4 rounded-xl mt-6"><h3 class="font-bold">🎫 Sold Tickets Overview</h3><div id="soldTicketList" class="max-h-80 overflow-auto mt-2 space-y-2"></div></div>`;
+        document.getElementById('dynamicContent').innerHTML = html;
+        document.getElementById('purchaseBtn')?.addEventListener('click', () => {
+            const eventId = document.getElementById('sellEventSelect').value;
+            const qty = parseInt(document.getElementById('ticketQty').value);
+            const buyer = document.getElementById('buyerName').value || "Walk-in Guest";
+            if(isNaN(qty) || qty<1) { alert("Valid quantity"); return; }
+            const event = appData.events.find(e=>e.id===eventId);
+            const soldAlready = appData.tickets.filter(t=>t.eventId===eventId).length;
+            if(soldAlready+qty > event.totalTickets) { alert(`Only ${event.totalTickets-soldAlready} tickets left`); return; }
+            const newTickets = [];
+            for(let i=0;i<qty;i++) {
+                const tid = crypto.randomUUID ? crypto.randomUUID() : 't'+Date.now()+i+Math.random();
+                newTickets.push({ id: tid, eventId, ticketCode: `NBO${eventId.slice(1)}${Math.floor(10000+Math.random()*90000)}`, type: "Regular", isUsed: false, buyerName: buyer, price: event.ticketPrice, purchaseDate: new Date().toISOString() });
+            }
+            appData.tickets.push(...newTickets);
+            refreshPromoterSales();
+            saveToLocal();
+            displayPurchasedQRs(newTickets);
+            renderTicketSales();
+        });
+        function displayPurchasedQRs(ticketsArr) {
+            const container = document.getElementById('qrResultsArea');
+            if(!container) return;
+            container.innerHTML = '';
+            ticketsArr.forEach(t => {
+                const card = document.createElement('div');
+                card.className = "border p-2 rounded-lg bg-white text-center";
+                card.innerHTML = `<div class="font-bold text-xs">${t.ticketCode}</div><div id="qr_${t.id}" class="flex justify-center my-1"></div><div class="text-xs">${t.buyerName}</div><button class="text-purple-600 text-xs underline" onclick="window.downloadTicket('${t.id}')">Save QR</button>`;
+                container.appendChild(card);
+                new QRCode(document.getElementById(`qr_${t.id}`), { text: JSON.stringify({ ticketId: t.id, eventId: t.eventId, code: t.ticketCode }), width: 100, height: 100 });
+            });
+        }
+        refreshTicketList();
+    }
+    function refreshTicketList() {
+        const container = document.getElementById('soldTicketList');
+        if(!container) return;
+        const allTickets = [...appData.tickets].reverse().slice(0,20);
+        container.innerHTML = allTickets.map(t => {
+            const ev = appData.events.find(e=>e.id===t.eventId);
+            return `<div class="bg-white p-2 rounded shadow-sm flex justify-between items-center"><div><span class="font-mono text-xs">${t.ticketCode}</span><span class="ml-2 text-xs ${t.isUsed ? 'text-red-500' : 'text-green-600'}">${t.isUsed ? 'USED' : 'ACTIVE'}</span><div class="text-xs">${ev?.name} | ${t.buyerName}</div></div><i class="fas fa-qrcode text-purple-500"></i></div>`;
+        }).join('');
+    }
+    window.downloadTicket = (ticketId) => { alert("In production, QR download ready. Right click on QR image works"); };
+
+    // 3. Entry scanning system (Camera + manual)
+    function renderScanner() {
+        let html = `<div class="space-y-6"><div class="bg-white rounded-2xl shadow-sm p-6"><h2 class="text-2xl font-bold"><i class="fas fa-qrcode mr-2"></i>Entry Gate Scanner</h2><div class="flex flex-wrap gap-4 mt-4"><button id="startCamScan" class="bg-blue-700 text-white px-4 py-2 rounded-xl"><i class="fas fa-camera"></i> Start Camera Scanner</button><button id="stopCamScan" class="bg-gray-500 text-white px-4 py-2 rounded-xl">Stop Camera</button></div><div id="qr-reader" style="width:100%; max-width:500px; margin-top:10px;"></div><div class="mt-4"><label class="font-semibold">Manual Ticket QR Code Input</label><div class="flex"><input id="manualTicketInput" placeholder="Paste scanned code or ticket ID" class="border p-2 flex-1 rounded-l"><button id="manualVerifyBtn" class="bg-purple-600 text-white px-4 rounded-r">Verify & Check-in</button></div></div><div id="scanResultMessage" class="mt-4 p-3 rounded-xl border"></div></div>
+        <div class="bg-white rounded-2xl p-4"><h3 class="font-bold">📋 Recent Scans / Check-ins</h3><ul id="scanLogsList" class="divide-y text-sm"></ul></div></div>`;
+        document.getElementById('dynamicContent').innerHTML = html;
+        let html5QrCode;
+        document.getElementById('startCamScan')?.addEventListener('click', () => {
+            if(html5QrCode) html5QrCode.stop();
+            html5QrCode = new Html5Qrcode("qr-reader");
+            html5QrCode.start({ facingMode: "environment" }, { fps: 10, qrbox: 250 }, (decodedText) => { processScan(decodedText); }, (err) => {}).catch(e=>alert("Camera error: need HTTPS or permission"));
+        });
+        document.getElementById('stopCamScan')?.addEventListener('click', () => { if(html5QrCode) html5QrCode.stop(); });
+        document.getElementById('manualVerifyBtn')?.addEventListener('click', () => { const val = document.getElementById('manualTicketInput').value; if(val) processScan(val); else alert("Enter QR / ticket data"); });
+        function processScan(qrData) {
+            let ticketId = null;
+            try {
+                const parsed = JSON.parse(qrData);
+                ticketId = parsed.ticketId;
+            } catch(e) { ticketId = qrData; }
+            const ticket = appData.tickets.find(t => t.id === ticketId);
+            const msgDiv = document.getElementById('scanResultMessage');
+            if(!ticket) { msgDiv.innerHTML = `<span class="text-red-700 bg-red-100 p-2 block rounded">❌ Invalid ticket! Not found in system.</span>`; return; }
+            if(ticket.isUsed) { msgDiv.innerHTML = `<span class="text-orange-700 bg-orange-100 p-2 block rounded">⚠️ Ticket already used! (${ticket.ticketCode})</span>`; return; }
+            ticket.isUsed = true;
+            saveToLocal();
+            refreshPromoterSales();
+            const event = appData.events.find(e=>e.id===ticket.eventId);
+            msgDiv.innerHTML = `<span class="text-green-700 bg-green-100 p-2 block rounded">✅ CHECK-IN SUCCESS: ${ticket.buyerName} — ${event?.name} <i class="fas fa-check-circle"></i></span>`;
+            addToScanLog(ticket, event);
+            renderScanner(); // refresh logs
+        }
+        function addToScanLog(ticket, event) { /* display in UI */ showScanHistory(); }
+        function showScanHistory() {
+            const usedTickets = appData.tickets.filter(t=>t.isUsed===true).slice(-8);
+            const listEl = document.getElementById('scanLogsList');
+            if(listEl) listEl.innerHTML = usedTickets.map(t=>`<li class="py-1">🎟️ ${t.ticketCode} - ${t.buyerName} (${appData.events.find(e=>e.id===t.eventId)?.name || ''}) at ${new Date().toLocaleTimeString()}</li>`).join('');
+        }
+        showScanHistory();
+    }
+
+    // 4. Revenue analytics chart
+    function renderAnalytics() {
+        const labels = appData.events.map(ev=>ev.name);
+        const revenues = appData.events.map(ev=>getEventStats(ev.id).revenue);
+        const ticketSold = appData.events.map(ev=>getEventStats(ev.id).soldCount);
+        let html = `<div class="bg-white rounded-2xl shadow-sm p-6"><h2 class="text-2xl font-bold"><i class="fas fa-chart-pie mr-2"></i>Revenue Analytics (KES)</h2><canvas id="revChart" height="200"></canvas><div class="grid md:grid-cols-2 gap-4 mt-6"><div class="bg-purple-50 p-4 rounded-xl"><h3 class="font-bold">Total Revenue</h3><p class="text-3xl font-black">KES ${revenues.reduce((a,b)=>a+b,0).toLocaleString()}</p></div><div class="bg-blue-50 p-4 rounded-xl"><h3 class="font-bold">Tickets Sold Total</h3><p class="text-3xl font-black">${ticketSold.reduce((a,b)=>a+b,0)}</p></div></div></div>`;
+        document.getElementById('dynamicContent').innerHTML = html;
+        const ctx = document.getElementById('revChart').getContext('2d');
+        if(currentChart) currentChart.destroy();
+        currentChart = new Chart(ctx, { type: 'bar', data: { labels, datasets: [{ label: 'Revenue (KES)', data: revenues, backgroundColor: '#a78bfa', borderRadius: 8 }] }, options: { responsive: true, scales: { y: { beginAtZero: true, ticks: { callback: (val) => 'KES '+val.toLocaleString() } } } } });
+    }
+
+    // 5. VIP Tables Booking
+    function renderVip() {
+        let html = `<div class="bg-white rounded-2xl shadow-sm p-6"><h2 class="text-2xl font-bold"><i class="fas fa-champagne-glasses mr-2"></i>VIP Table Reservations</h2><select id="vipEventSelect" class="border p-2 rounded mt-2 mb-4 w-full">${appData.events.map(ev=>`<option value="${ev.id}">${ev.name}</option>`).join('')}</select>
+        <div class="grid md:grid-cols-2 gap-4"><div class="border-r pr-4"><h3 class="font-bold mb-2">✨ Available Luxury Tables</h3>${appData.tablesInventory.map(table => `<div class="bg-gray-100 p-3 rounded-lg mb-2 flex justify-between"><div><b>${table.name}</b><br/>Capacity ${table.capacity} • KES ${table.price.toLocaleString()}</div><button onclick="window.bookVipTable('${table.id}')" class="bg-amber-600 text-white px-3 py-1 rounded text-sm">Book Now</button></div>`).join('')}</div>
+        <div><h3 class="font-bold mb-2">📋 Existing VIP Bookings</h3><div id="vipBookingsList">${appData.vipBookings.map(b=>{ const ev = appData.events.find(e=>e.id===b.eventId); const table = appData.tablesInventory.find(t=>t.id===b.tableId); return `<div class="border-b py-2"><b>${ev?.name}</b> — ${table?.name}<br/>🧑‍🤝‍🧑 ${b.customerName} • KES ${b.price.toLocaleString()}</div>`;}).join('')}</div></div></div></div>`;
+        document.getElementById('dynamicContent').innerHTML = html;
+    }
+    window.bookVipTable = (tableId) => {
+        const eventId = document.getElementById('vipEventSelect')?.value;
+        if(!eventId) { alert("Select event"); return; }
+        const table = appData.tablesInventory.find(t=>t.id===tableId);
+        const customer = prompt("Customer name for VIP booking:") || "VIP Guest";
+        const newBooking = { id: 'vb'+Date.now(), eventId, tableId: table.id, customerName: customer, price: table.price, date: new Date().toISOString().slice(0,10) };
+        appData.vipBookings.push(newBooking);
+        saveToLocal();
+        renderVip();
+    };
+
+    // 6. Promoter Dashboard (Commissions & performance)
+    function renderPromoterDashboard() {
+        refreshPromoterSales();
+        let html = `<div class="bg-white rounded-2xl shadow-sm p-6"><h2 class="text-2xl font-bold"><i class="fas fa-users"></i> Promoter Performance Dashboard</h2><div class="grid md:grid-cols-3 gap-5 mt-6">`;
+        appData.promoters.forEach(promo => {
+            const promoEvents = appData.events.filter(ev=>ev.promoterId===promo.id);
+            let totalTicketsSold = 0, totalRevenue = promo.totalSales;
+            promoEvents.forEach(ev => { totalTicketsSold += getEventStats(ev.id).soldCount; });
+            const commissionEarned = totalRevenue * promo.commissionRate;
+            html += `<div class="border rounded-xl p-4 shadow-sm"><div class="flex items-center gap-2"><i class="fas fa-chalkboard-user text-2xl text-purple-600"></i><div><h3 class="font-black">${promo.name}</h3><p class="text-xs text-gray-500">Commission ${(promo.commissionRate*100)}%</p></div></div><div class="mt-2 text-sm"><b>KES ${totalRevenue.toLocaleString()}</b> sales</div><div>🎟️ ${totalTicketsSold} tickets</div><div class="text-green-700 font-bold">💰 Commission: KES ${Math.floor(commissionEarned).toLocaleString()}</div><div class="text-xs mt-2">Events: ${promoEvents.map(e=>e.name).join(', ') || '—'}</div></div>`;
+        });
+        html += `</div><div class="mt-8 border-t pt-5"><h3 class="font-semibold">➕ Add Promoter</h3><div class="flex gap-2"><input id="promName" placeholder="Name" class="border p-2 rounded"><input id="promRate" placeholder="Commission %" class="border p-2 rounded w-32"><button id="addPromoterBtn" class="bg-purple-700 text-white px-3 rounded">Add</button></div></div></div>`;
+        document.getElementById('dynamicContent').innerHTML = html;
+        document.getElementById('addPromoterBtn')?.addEventListener('click', () => {
+            const name = document.getElementById('promName').value;
+            const rate = parseFloat(document.getElementById('promRate').value)/100;
+            if(!name || isNaN(rate)) return alert("Valid name & %");
+            appData.promoters.push({ id: 'p'+Date.now(), name, commissionRate: rate, totalSales: 0 });
+            saveToLocal();
+            renderPromoterDashboard();
+        });
+    }
+
+    // 7. Real-time attendance tracking
+    function renderAttendance() {
+        let html = `<div class="bg-white rounded-2xl shadow-sm p-6"><h2 class="text-2xl font-bold flex gap-2"><i class="fas fa-sync-alt text-purple-500"></i>Live Check-in Tracker</h2><p class="text-sm text-gray-500">Updates instantly after scanning</p><div class="grid md:grid-cols-2 gap-5 mt-4">`;
+        appData.events.forEach(ev => {
+            const stats = getEventStats(ev.id);
+            const percent = stats.totalCapacity ? ((stats.checkedIn / stats.totalCapacity)*100).toFixed(0) : 0;
+            html += `<div class="border p-4 rounded-xl"><div class="font-bold text-lg">${ev.name}</div><div class="flex justify-between text-sm"><span>✅ Checked-in: ${stats.checkedIn}</span><span>🎟️ Sold: ${stats.soldCount}</span><span>📦 Capacity: ${stats.totalCapacity}</span></div><div class="w-full bg-gray-200 rounded-full h-2.5 mt-2"><div class="bg-purple-600 h-2.5 rounded-full" style="width: ${percent}%"></div></div><div class="text-xs mt-2">Live attendance rate: ${percent}%</div></div>`;
+        });
+        html += `</div><div class="mt-5 text-center text-green-700 text-sm"><i class="fas fa-rss"></i> Real-time sync: scanning events trigger counter update</div></div>`;
+        document.getElementById('dynamicContent').innerHTML = html;
+        setInterval(() => { if(document.getElementById('dynamicContent').innerHTML.includes('Live Check-in')) renderAttendance(); }, 4000);
+    }
+
+    // NAVIGATION HANDLER
+    const navMap = {
+        events: renderEventsView, tickets: renderTicketSales, scan: renderScanner, analytics: renderAnalytics, vip: renderVip, promoter: renderPromoterDashboard, attendance: renderAttendance
+    };
+    function setActiveNav(activeId) { document.querySelectorAll('.sidebar-item').forEach(el=>el.classList.remove('active')); document.querySelector(`[data-nav="${activeId}"]`)?.classList.add('active'); }
+    document.querySelectorAll('.sidebar-item').forEach(item => {
+        item.addEventListener('click', () => {
+            const navId = item.getAttribute('data-nav');
+            if(navMap[navId]) { setActiveNav(navId); navMap[navId](); }
+        });
+    });
+    // Load seed & initial view (Events)
+    seedInitialData();
+    refreshPromoterSales();
+    setActiveNav('events');
+    renderEventsView();
+</script>
+</body>
+</html>
